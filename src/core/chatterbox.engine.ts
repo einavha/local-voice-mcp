@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -236,7 +237,7 @@ export class ChatterboxEngine implements ITTSEngine {
       fs.mkdirSync(outputDir, { recursive: true });
     }
 
-    const outputFile = path.join(outputDir, `tts-${Date.now()}.wav`);
+    const outputFile = path.join(outputDir, `tts-${randomUUID()}.wav`);
 
     // Validate reference audio path using relaxed validator (allows system-wide access)
     let validatedReferenceAudio = "";

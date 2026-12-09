@@ -4,6 +4,8 @@ jest.mock("child_process", () => ({
   exec: jest.fn(),
 }));
 
+import { ChatterboxEngine } from "../../src/core/chatterbox.engine";
+import { KokoroEngine } from "../../src/core/kokoro.engine";
 import { TTSService } from "../../src/core/tts-service.factory";
 
 describe("TTSService", () => {
@@ -55,6 +57,19 @@ describe("TTSService", () => {
     });
   });
 
+  it("routes overlapping requests independently and preserves the default", async () => {
+    process.env.TTS_ENGINE = "chatterbox";
+    jest.spyOn(KokoroEngine.prototype, "ensureReady").mockResolvedValue();
+    jest.spyOn(KokoroEngine.prototype, "synthesize").mockResolvedValue("kokoro.wav");
+    jest.spyOn(ChatterboxEngine.prototype, "synthesize").mockResolvedValue("chatterbox.wav");
+    const service = new TTSService();
+    await expect(Promise.all([
+      service.synthesize("First", {}, "kokoro"),
+      service.synthesize("Second", {}),
+    ])).resolves.toEqual(["kokoro.wav", "chatterbox.wav"]);
+    expect(service.getEngineType()).toBe("chatterbox");
+  });
+
   describe("Engine Interface", () => {
     it("should provide getStatus method", async () => {
       const service = new TTSService();
@@ -89,38 +104,20 @@ describe("TTSService", () => {
   });
 
   describe("Validation", () => {
-    it("should validate Chatterbox-specific options", () => {
+    it("accepts Chatterbox reference audio", async () => {
+      jest.spyOn(ChatterboxEngine.prototype, "synthesize").mockResolvedValue("audio.wav");
       const service = new TTSService();
-
-      // Valid options should not throw (Chatterbox Turbo no longer uses exaggeration/cfg_weight)
-      expect(() => {
-        service["engine"].validateOptions({
-          referenceAudio: "/path/to/audio.wav",
-        });
-      }).not.toThrow();
-
-      // Note: Chatterbox Turbo uses paralinguistic tags in text instead of
-      // exaggeration/cfg_weight parameters: [laugh], [sigh], [cough], etc.
+      await expect(service.synthesize("Hello", { referenceAudio: "/path/to/audio.wav" }, "chatterbox"))
+        .resolves.toBe("audio.wav");
     });
 
-    it("should validate Kokoro-specific options", () => {
+    it("validates the speed for the configured Kokoro engine", async () => {
       process.env.TTS_ENGINE = "kokoro";
+      jest.spyOn(KokoroEngine.prototype, "ensureReady").mockResolvedValue();
+      jest.spyOn(KokoroEngine.prototype, "synthesize").mockResolvedValue("audio.wav");
       const service = new TTSService();
-
-      // Valid options should not throw
-      expect(() => {
-        service["engine"].validateOptions({
-          speed: 1.0,
-          language: "en-us",
-        });
-      }).not.toThrow();
-
-      // Invalid speed should throw
-      expect(() => {
-        service["engine"].validateOptions({
-          speed: 3.0, // Out of range
-        });
-      }).toThrow();
+      await expect(service.synthesize("Hello", { speed: 1, language: "en-us" })).resolves.toBe("audio.wav");
+      await expect(service.synthesize("Hello", { speed: 3 })).rejects.toThrow("Speed");
     });
   });
 });

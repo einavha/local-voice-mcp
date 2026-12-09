@@ -4,12 +4,13 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { finished } from "stream";
-import { TTSService } from "./core/tts-service.factory";
+import { isTTSEngineType, TTSService } from "./core/tts-service.factory";
 import { logger } from "./utils/logger";
 import crypto from "crypto";
 
 interface TTSRequest {
   text: string;
+  engine?: unknown;
   options?: {
     referenceAudio?: string;
     exaggeration?: number;
@@ -82,7 +83,7 @@ async function ttsHandler(req: Request<{}, {}, TTSRequest>, res: Response) {
   let audioPath: string | undefined;
 
   try {
-    const { text, options = {} } = req.body;
+    const { text, engine: engineType = ttsService.getEngineType(), options = {} } = req.body;
 
     // Validate and sanitize input
     if (typeof text !== "string" || !text.trim() || text.length > 10000) {
@@ -103,7 +104,10 @@ async function ttsHandler(req: Request<{}, {}, TTSRequest>, res: Response) {
       .trim();
 
     // Check character limit based on active engine
-    const engineType = ttsService.getEngineType();
+    if (!isTTSEngineType(engineType)) {
+      res.status(400).json({ error: "engine must be chatterbox or kokoro" });
+      return;
+    }
     let maxCharacters: number;
     
     if (engineType === "kokoro") {
@@ -125,7 +129,7 @@ async function ttsHandler(req: Request<{}, {}, TTSRequest>, res: Response) {
     }
 
     // This call might throw, or return a path
-    audioPath = await ttsService.synthesize(sanitizedText, options);
+    audioPath = await ttsService.synthesize(sanitizedText, options, engineType);
     
     if (!audioPath) {
       throw new Error("Synthesis returned no audio file path");

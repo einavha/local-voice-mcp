@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TTSService } from "../core/tts-service.factory";
+import { isTTSEngineType, TTSEngineType, TTSService } from "../core/tts-service.factory";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -69,6 +69,7 @@ export class TTSTools {
    */
   async synthesizeText(params: {
     text: string;
+    engine?: TTSEngineType;
     referenceAudio?: string;
     speed?: number;
     language?: string;
@@ -78,6 +79,7 @@ export class TTSTools {
   }) {
     const {
       text,
+      engine = this.ttsService.getEngineType(),
       referenceAudio: rawReferenceAudioPath,
       speed,
       language,
@@ -94,7 +96,10 @@ export class TTSTools {
       );
     }
 
-    const isKokoro = this.ttsService.getEngineType() === "kokoro";
+    if (!isTTSEngineType(engine)) {
+      return createErrorResponse("Invalid input", "engine must be chatterbox or kokoro");
+    }
+    const isKokoro = engine === "kokoro";
     const maxCharsEnvName = isKokoro
       ? "KOKORO_MAX_CHARACTERS"
       : "CHATTERBOX_MAX_CHARACTERS";
@@ -139,7 +144,7 @@ export class TTSTools {
         voice,
         model_path,
         voices_path,
-      });
+      }, engine);
 
       // Validate audio path is within TEMP_AUDIO_DIR (security check for output)
       const resolvedOutputPath = path.resolve(audioPath);
@@ -164,8 +169,8 @@ export class TTSTools {
                 audioFile: audioPath,
                 textLength: text.length,
                 audioFormat: "wav",
-                engine: this.ttsService.getEngineType(),
-                engineName: this.ttsService.getEngineName(),
+                engine,
+                engineName: engine,
                 options: Object.fromEntries(
                   Object.entries({
                     speed,
@@ -872,6 +877,11 @@ const synthesizeTextTool: Tool = {
         description:
           "The text to convert to speech. Must be non-empty and under the character limit. For Chatterbox Turbo, you can include paralinguistic tags like [laugh], [sigh], [cough] for expressive speech.",
       },
+      engine: {
+        type: "string",
+        enum: ["chatterbox", "kokoro"],
+        description: "Speech engine for this request. Defaults to the server's configured engine.",
+      },
       // Chatterbox-specific parameters
       referenceAudio: {
         type: "string",
@@ -971,6 +981,7 @@ export const ALL_TOOLS: Tool[] = [
 export const TTSToolSchemas = {
   synthesizeText: {
     text: z.string().min(1, "Text cannot be empty"),
+    engine: z.enum(["chatterbox", "kokoro"]).optional(),
     referenceAudio: z.string().optional(),
     // Note: exaggeration and cfg_weight removed in Chatterbox Turbo
     // Use paralinguistic tags in text instead: [laugh], [sigh], [cough], etc.

@@ -5,6 +5,7 @@
  * Supports multiple languages, voices, voice blending, and adjustable speed.
  */
 
+import { randomUUID } from "crypto";
 import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -28,7 +29,7 @@ export class KokoroEngine implements ITTSEngine {
   }
 
   private resolvePythonPath(): string {
-    return process.env.PYTHON_PATH || COMMON_CONSTANTS.PYTHON_DEFAULT_PATH;
+    return process.env.PYTHON_PATH || process.env.KOKORO_PYTHON_PATH || COMMON_CONSTANTS.PYTHON_DEFAULT_PATH;
   }
 
   async ensureReady(): Promise<void> {
@@ -320,7 +321,7 @@ export class KokoroEngine implements ITTSEngine {
       fs.mkdirSync(outputDir, { recursive: true });
     }
 
-    const outputFile = path.join(outputDir, `kokoro-tts-${Date.now()}.wav`);
+    const outputFile = path.join(outputDir, `kokoro-tts-${randomUUID()}.wav`);
 
     const args = [
       this.scriptPath,

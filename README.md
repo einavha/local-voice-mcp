@@ -146,6 +146,30 @@ npm install
 npm run build
 ```
 
+### With Docker
+
+Build the CPU image and run the default Chatterbox MCP server over stdio.
+
+```sh
+docker build -t local-voice-mcp .
+docker run --rm -i -v local-voice-cache:/home/voice/.cache local-voice-mcp
+```
+
+Each engine has its own Python environment under `/opt/venvs`. The named volume keeps downloaded models between runs. To use Kokoro by default, add `-e TTS_ENGINE=kokoro` before the image name.
+
+For the HTTP API, set `API_KEY` in your shell and pass it to the container.
+
+```sh
+docker run --rm -p 127.0.0.1:59125:59125 -e MCP_MODE=http -e API_KEY -v local-voice-cache:/home/voice/.cache local-voice-mcp
+```
+
+Both engines share the same endpoint. For example, send a Kokoro narration request to the running server and save the audio.
+
+```sh
+curl --fail http://localhost:59125/tts -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"engine":"kokoro","text":"Chapter one.","options":{"voice":"af_sarah","speed":1.0}}' -o chapter.wav
+```
+
 ## Usage
 
 ### MCP Server Mode (Default)
@@ -237,6 +261,7 @@ Converts text to speech and returns audio data using the configured TTS engine.
 **Common Parameters:**
 
 - `text` (string, required): Text to synthesize
+- `engine` (optional) selects `chatterbox` or `kokoro` for this call. If omitted, the server uses `TTS_ENGINE`, which defaults to `chatterbox`.
 
 **Chatterbox Turbo-Specific Parameters:**
 
@@ -369,6 +394,7 @@ ElevenLabs-compatible text-to-speech endpoint.
 ```json
 {
   "text": "[sigh] Hello, world! [laugh] This is great!",
+  "engine": "chatterbox",
   "options": {
     "referenceAudio": "path/to/reference.wav"
   }
@@ -391,7 +417,8 @@ ElevenLabs-compatible text-to-speech endpoint.
 
 #### TTS Engine Selection
 
-- `TTS_ENGINE`: TTS engine to use - "chatterbox", "kani-mlx", or "kokoro" (default: "chatterbox")
+- `TTS_ENGINE` selects the default engine for requests that omit `engine`. Use `chatterbox` (the default) or `kokoro`.
+- `CHATTERBOX_PYTHON_PATH` and `KOKORO_PYTHON_PATH` select a separate Python interpreter for each engine. The Docker image sets both. Setting `PYTHON_PATH` overrides both interpreters.
 
 #### Chatterbox Turbo TTS Configuration
 

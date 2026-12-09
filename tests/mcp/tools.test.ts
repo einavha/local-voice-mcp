@@ -4,6 +4,7 @@ import path from "path";
 
 // Mock the TTSService
 jest.mock("../../src/core/tts-service.factory", () => ({
+  ...jest.requireActual("../../src/core/tts-service.factory"),
   TTSService: jest.fn().mockImplementation(() => ({
     ensureReady: jest.fn().mockResolvedValue(undefined),
     synthesize: jest.fn(),
@@ -52,6 +53,15 @@ describe("TTSTools", () => {
   });
 
   describe("synthesizeText", () => {
+    it("uses the requested engine for the limit, synthesis and response", async () => {
+      const text = "x".repeat(2001);
+      mockTTSService.synthesize.mockResolvedValue(path.join(require("os").tmpdir(), "local-voice-mcp", "test.wav"));
+
+      const result = await ttsTools.synthesizeText({ text, engine: "kokoro" });
+      expect(mockTTSService.synthesize).toHaveBeenCalledWith(text, expect.any(Object), "kokoro");
+      expect(JSON.parse(result.content[0].text)).toMatchObject({ success: true, engine: "kokoro" });
+    });
+
     it("should synthesize text successfully", async () => {
       const mockAudioPath = require("path").join(
         require("os").tmpdir(),
@@ -104,7 +114,7 @@ describe("TTSTools", () => {
 
       expect(mockTTSService.synthesize).toHaveBeenCalledWith("Hello world", {
         referenceAudio: refAudioPath, // Should be the resolved path
-      });
+      }, "chatterbox");
     });
 
     it("should handle reference audio from anywhere in the system", async () => {
@@ -141,7 +151,8 @@ describe("TTSTools", () => {
         "Hello from my custom voice!",
         expect.objectContaining({
           referenceAudio: userRefAudioPath, // Should allow system-wide paths
-        })
+        }),
+        "chatterbox"
       );
     });
 
@@ -169,7 +180,8 @@ describe("TTSTools", () => {
       // Just verify it was called with the right text, don't check all params
       expect(mockTTSService.synthesize).toHaveBeenCalledWith(
         "Hello, world! How are you? I'm doing great!",
-        expect.any(Object)
+        expect.any(Object),
+        "chatterbox"
       );
     });
 
@@ -200,7 +212,8 @@ describe("TTSTools", () => {
       // Just verify it was called with the right text, don't check all params
       expect(mockTTSService.synthesize).toHaveBeenCalledWith(
         textWithPunctuation,
-        expect.any(Object)
+        expect.any(Object),
+        "chatterbox"
       );
     });
 
